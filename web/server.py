@@ -347,6 +347,7 @@ def create_app(
     runs_lock = threading.Lock()
     server_started_at = time.time()
     hub = MachineEventHub()
+    gemini_cache: dict[str, Any] = {"key": "", "expires": 0.0, "status": None}
     machine_stats: dict[str, Any] = {
         "completed_runs": 0,
         "last_state": {
@@ -444,7 +445,32 @@ def create_app(
             }
         else:
             ollama_status = await asyncio.to_thread(research_agent.ollama.check_health)
-        gemini_status = GeminiProvider(cfg.gemini_api_key, cfg.gemini_base_url).check_health(verify_remote=False)
+        if cfg.gemini_api_key:
+            now_t = time.time()
+            if (
+                gemini_cache["key"] == cfg.gemini_api_key
+                and gemini_cache["expires"] > now_t
+                and gemini_cache["status"] is not None
+            ):
+                gemini_status = gemini_cache["status"]
+            else:
+                base_status = GeminiProvider(cfg.gemini_api_key, cfg.gemini_base_url).check_health(verify_remote=False)
+                remote = await asyncio.to_thread(
+                    GeminiProvider(cfg.gemini_api_key, cfg.gemini_base_url, timeout=5).check_health,
+                    True,
+                )
+                # Gecici ag hatalarinda /api/health'i kirmadan onerilen listeyle devam et
+                if remote.get("ok"):
+                    gemini_status = remote
+                elif "doğrulanamadı" in str(remote.get("error") or "").lower():
+                    gemini_status = remote
+                else:
+                    gemini_status = base_status
+                gemini_cache["key"] = cfg.gemini_api_key
+                gemini_cache["expires"] = now_t + 300.0
+                gemini_cache["status"] = gemini_status
+        else:
+            gemini_status = GeminiProvider(cfg.gemini_api_key, cfg.gemini_base_url).check_health(verify_remote=False)
         groq_status = GroqProvider(cfg.groq_api_key, cfg.groq_base_url).check_health(verify_remote=False)
         return JSONResponse(
             {

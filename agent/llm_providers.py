@@ -225,11 +225,22 @@ class GeminiProvider:
                     continue
                 raw_name = str(m.get("name") or "")
                 short_name = raw_name.replace("models/", "")
-                if short_name.startswith("gemini-") and "embedding" not in short_name and "imagen" not in short_name:
+                lower_name = short_name.lower()
+                if (
+                    short_name.startswith("gemini-")
+                    and "embedding" not in lower_name
+                    and "imagen" not in lower_name
+                    and "tts" not in lower_name
+                    and "audio" not in lower_name
+                    and "veo" not in lower_name
+                ):
                     discovered.append(short_name)
 
-            # Onerilen modelleri basa al
+            # Onerilen ve yeni gemini-3* modellerini basa al
             ordered = [m for m in recommended if m in discovered]
+            for m in discovered:
+                if m.startswith("gemini-3") and m not in ordered:
+                    ordered.append(m)
             for m in discovered:
                 if m not in ordered:
                     ordered.append(m)
@@ -360,6 +371,17 @@ class GeminiProvider:
         except requests.RequestException as exc:
             raise LLMError(f"Gemini isteği başarısız: {exc}") from exc
 
+        if resp.status_code == 404 and model != "gemini-3.5-flash-lite":
+            err_404 = self._extract_error(resp).lower()
+            if "no longer available" in err_404 or "not found" in err_404:
+                return self.chat(
+                    model="gemini-3.5-flash-lite",
+                    messages=messages,
+                    tools=tools,
+                    num_ctx=num_ctx,
+                    temperature=temperature,
+                )
+
         if resp.status_code >= 400:
             err = self._extract_error(resp)
             lower = err.lower()
@@ -413,7 +435,7 @@ class GeminiProvider:
     def grounded_web_search(
         self,
         query: str,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.5-flash-lite",
         max_results: int = 5,
     ) -> dict[str, Any]:
         """Gemini Google Search grounding ile canli, CAPTCHA'siz web arama sonuclari getirir."""

@@ -129,8 +129,13 @@ PROVIDERS: dict[str, dict[str, Any]] = {
         "description": "Çok güçlü Türkçe, araç çağırma ve yerleşik Google Arama desteği.",
         "requires_key": True,
         "key_url": "https://aistudio.google.com/apikey",
-        "default_model": "gemini-2.5-flash",
-        "recommended_models": ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"],
+        "default_model": "gemini-3.5-flash-lite",
+        "recommended_models": [
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3-flash-preview",
+            "gemini-2.5-pro",
+        ],
     },
     "groq": {
         "id": "groq",
@@ -367,7 +372,7 @@ class AgentConfig:
     gemini_base_url: str = field(
         default_factory=lambda: os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com").rstrip("/")
     )
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip())
+    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip())
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", "").strip())
     groq_base_url: str = field(
         default_factory=lambda: os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")

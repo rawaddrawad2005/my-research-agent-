@@ -1318,6 +1318,38 @@ class WebResearchAgentTests(unittest.TestCase):
             except subprocess.TimeoutExpired:
                 proc.kill()
 
+    def test_gemini_404_auto_fallback_to_35_flash_lite(self) -> None:
+        seen_paths: list[str] = []
+
+        def fallback_handler(_method: str, path: str, _body: dict[str, Any] | None, _step: int) -> tuple[int, dict[str, Any]]:
+            seen_paths.append(path)
+            if "gemini-2.5-flash" in path:
+                return 404, {
+                    "error": {
+                        "message": "This model models/gemini-2.5-flash is no longer available to new users. Please update to models/gemini-3.5-flash-lite"
+                    }
+                }
+            return 200, {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [{"text": "Başarılı gemini-3.5-flash-lite yedeği."}]
+                        }
+                    }
+                ]
+            }
+
+        with MockHTTPServer(fallback_handler) as mock:
+            gp = GeminiProvider("AIzaTestKey", base_url=mock.base_url, timeout=5)
+            out = gp.chat(
+                model="gemini-2.5-flash",
+                messages=[{"role": "user", "content": "Selam"}],
+            )
+
+        self.assertEqual(out["content"], "Başarılı gemini-3.5-flash-lite yedeği.")
+        self.assertTrue(any("gemini-2.5-flash" in p for p in seen_paths))
+        self.assertTrue(any("gemini-3.5-flash-lite" in p for p in seen_paths))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -282,7 +282,7 @@ function renderSelectedProviderState() {
     if (preferred && models.includes(preferred)) el.modelSelect.value = preferred;
   } else {
     const opt = document.createElement("option");
-    opt.value = p === "gemini" ? "gemini-2.5-flash" : p === "groq" ? "llama-3.3-70b-versatile" : "qwen2.5:7b";
+    opt.value = p === "gemini" ? "gemini-3.5-flash-lite" : p === "groq" ? "llama-3.3-70b-versatile" : "qwen2.5:7b";
     opt.textContent = `${opt.value} (hazır değil)`;
     el.modelSelect.appendChild(opt);
   }

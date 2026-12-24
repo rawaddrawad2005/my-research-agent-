@@ -197,7 +197,7 @@ class WebResearchAgent:
             )
             return gp.grounded_web_search(
                 query=query,
-                model=self.config.gemini_model or "gemini-2.5-flash",
+                model=self.config.gemini_model or "gemini-3.5-flash-lite",
                 max_results=max_results,
             )
 

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Araştırma Ajanı — Otonom Web Araştırma</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Yan Panel: Geçmiş Raporlar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">◉</span>
+          <div>
+            <h1>Araştırma Ajanı</h1>
+            <p class="subtitle">Ollama • Gemini • Groq</p>
+          </div>
+        </div>
+        <button id="new-research-btn" class="btn btn-primary btn-full" type="button">
+          + Yeni Araştırma
+        </button>
+      </div>
+
+      <div class="sidebar-section-title">
+        <span>Kaydedilen Raporlar</span>
+        <span id="report-count" class="count-pill">0</span>
+      </div>
+      <div id="reports-list" class="reports-list">
+        <p class="empty-hint">Henüz kaydedilmiş rapor yok.</p>
+      </div>
+    </aside>
+
+    <!-- Ana Alan -->
+    <div class="main-column">
+      <!-- Üst Çubuk -->
+      <header class="topbar">
+        <div class="status-group">
+          <span id="provider-badge" class="status-badge status-checking">
+            <span class="dot"></span>
+            <span id="provider-status-text">Kontrol ediliyor...</span>
+          </span>
+          <button id="refresh-health-btn" class="btn btn-ghost btn-sm" type="button" title="Durumu yenile">
+            ↻ Yenile
+          </button>
+        </div>
+
+        <div class="topbar-controls">
+          <label class="inline-label" for="provider-select">Sağlayıcı</label>
+          <select id="provider-select" class="select-input">
+            <option value="ollama">Ollama (Yerel)</option>
+            <option value="gemini">Google Gemini (Ücretsiz API)</option>
+            <option value="groq">Groq (Ücretsiz & Hızlı)</option>
+          </select>
+
+          <label class="inline-label" for="model-select">Model</label>
+          <select id="model-select" class="select-input"></select>
+
+          <a id="open-mission-control-link" href="/mission-control" target="_blank" rel="noopener noreferrer" class="btn btn-accent-outline btn-sm" title="Canlı Durum Makinesini ayrı sekmede aç">
+            ⚡ Mission Control ↗
+          </a>
+          <button id="setup-help-btn" class="btn btn-secondary btn-sm" type="button">
+            Sağlayıcı & API Ayarları
+          </button>
+        </div>
+      </header>
+
+      <!-- Dinamik Sağlayıcı Uyarısı -->
+      <div id="provider-warning" class="banner banner-warning hidden" role="alert">
+        <div class="banner-body">
+          <strong id="provider-warning-title">Sağlayıcı hazır değil</strong>
+          <p id="provider-warning-text"></p>
+          <div class="cmd-inline-row">
+            <code id="provider-quick-cmd" class="hidden">ollama pull qwen2.5:7b</code>
+            <button id="provider-copy-cmd-btn" class="btn btn-sm btn-ghost copy-cmd-btn hidden" data-copy="ollama pull qwen2.5:7b" type="button">Kopyala</button>
+            <button id="open-setup-from-banner" class="btn btn-sm btn-primary" type="button">Ayarları Aç</button>
+          </div>
+        </div>
+      </div>
+
+      <main class="workspace">
+        <!-- Araştırma Formu -->
+        <section class="card prompt-card">
+          <div class="section-head">
+            <div class="section-title-row">
+              <h2>Ne araştırmak veya yazdırmak istiyorsun?</h2>
+              <span id="auto-mode-badge" class="auto-mode-pill" title="Ajan yazdığın isteğe göre modu otomatik seçer">✨ Otomatik Mod</span>
+            </div>
+            <div class="steps-control">
+              <label class="inline-label" for="max-steps-select">Maks. Adım</label>
+              <select id="max-steps-select" class="select-input select-sm">
+                <option value="5">5</option>
+                <option value="8" selected>8</option>
+                <option value="12">12</option>
+                <option value="16">16</option>
+              </select>
+            </div>
+          </div>
+
+          <textarea
+            id="query-input"
+            class="query-textarea"
+            rows="3"
+            placeholder="Örn: Bana gizemli bir bilimkurgu hikayesi yaz... veya Kara delikler nasıl oluşur ayrıntılı anlat..."
+          ></textarea>
+
+          <div id="example-chips" class="example-chips"></div>
+
+          <div class="action-bar">
+            <span id="session-indicator" class="session-pill hidden">Aktif oturum</span>
+            <div class="action-buttons">
+              <button id="stop-btn" class="btn btn-danger hidden" type="button">■ Durdur</button>
+              <button id="start-btn" class="btn btn-primary" type="button">Araştırmayı Başlat</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Kompakt Canlı Durum Şeridi (detaylar ayrı Mission Control sekmesinde) -->
+        <section id="live-status-strip" class="live-status-strip hidden">
+          <div class="strip-left">
+            <span id="strip-dot" class="strip-dot"></span>
+            <span id="strip-text">Hazırlanıyor...</span>
+          </div>
+          <a href="/mission-control" target="_blank" rel="noopener noreferrer" class="strip-link">
+            ⚡ Mission Control'de canlı izle ↗
+          </a>
+        </section>
+
+        <!-- Rapor Alanı -->
+        <section id="report-section" class="card report-card hidden">
+          <div class="report-toolbar">
+            <div>
+              <h2 id="report-title">Araştırma Raporu</h2>
+              <p id="report-meta" class="report-meta"></p>
+            </div>
+            <div class="report-actions">
+              <button id="copy-md-btn" class="btn btn-ghost btn-sm" type="button">Kopyala</button>
+              <button id="download-md-btn" class="btn btn-secondary btn-sm" type="button">Markdown İndir</button>
+              <button id="download-html-btn" class="btn btn-secondary btn-sm" type="button">HTML İndir</button>
+            </div>
+          </div>
+
+          <div id="sources-bar" class="sources-bar hidden">
+            <span class="sources-label">Kaynaklar:</span>
+            <div id="sources-chips" class="sources-chips"></div>
+          </div>
+
+          <article id="report-content" class="markdown-body"></article>
+        </section>
+
+        <!-- Takip Sorusu -->
+        <section id="followup-section" class="card followup-card hidden">
+          <label for="followup-input" class="followup-label">Bu araştırma hakkında takip sorusu sor</label>
+          <div class="followup-row">
+            <input
+              id="followup-input"
+              class="text-input"
+              type="text"
+              placeholder="Örn: Kamera ve pil ömrü farklarını biraz daha detaylı açıkla..."
+            />
+            <button id="followup-btn" class="btn btn-primary" type="button">Sor</button>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Sağlayıcı & API Ayarları Modalı -->
+  <div id="setup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="setup-modal-title">Sağlayıcı & API Ayarları</h3>
+        <button id="close-modal-btn" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-tabs" role="tablist">
+          <button class="modal-tab active" data-tab="gemini" type="button">Google Gemini</button>
+          <button class="modal-tab" data-tab="groq" type="button">Groq</button>
+          <button class="modal-tab" data-tab="ollama" type="button">Ollama (Yerel)</button>
+        </div>
+
+        <!-- Gemini Sekmesi -->
+        <div class="tab-panel" data-panel="gemini">
+          <p>
+            <strong>Google Gemini API</strong> güçlü Türkçe anlama, araç çağırma ve
+            <strong>canlı Google Arama (grounding)</strong> desteği sunar.
+            Ücretsiz anahtarını
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>
+            üzerinden 1 dakikada alabilirsin.
+          </p>
+          <div class="field-group">
+            <div class="field-label-row">
+              <label for="gemini-key-input">Gemini API Anahtarı</label>
+              <span id="gemini-key-status" class="key-pill">Girilmemiş</span>
+            </div>
+            <input id="gemini-key-input" class="text-input" type="password" placeholder="AIza..." autocomplete="off" />
+          </div>
+          <div class="modal-actions-row">
+            <button id="save-gemini-btn" class="btn btn-primary btn-sm" type="button">Kaydet & Kullan</button>
+            <button id="test-gemini-btn" class="btn btn-secondary btn-sm" type="button">Bağlantıyı Test Et</button>
+            <button id="clear-gemini-btn" class="btn btn-ghost btn-sm" type="button">Anahtarı Sil</button>
+          </div>
+          <p id="gemini-test-result" class="test-result hidden"></p>
+        </div>
+
+        <!-- Groq Sekmesi -->
+        <div class="tab-panel hidden" data-panel="groq">
+          <p>
+            <strong>Groq</strong> açık kaynaklı büyük modelleri (<code>llama-3.3-70b-versatile</code> vb.)
+            çok yüksek hızda çalıştırır. Ücretsiz API anahtarını
+            <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Console</a>
+            üzerinden alabilirsin.
+          </p>
+          <div class="field-group">
+            <div class="field-label-row">
+              <label for="groq-key-input">Groq API Anahtarı</label>
+              <span id="groq-key-status" class="key-pill">Girilmemiş</span>
+            </div>
+            <input id="groq-key-input" class="text-input" type="password" placeholder="gsk_..." autocomplete="off" />
+          </div>
+          <div class="modal-actions-row">
+            <button id="save-groq-btn" class="btn btn-primary btn-sm" type="button">Kaydet & Kullan</button>
+            <button id="test-groq-btn" class="btn btn-secondary btn-sm" type="button">Bağlantıyı Test Et</button>
+            <button id="clear-groq-btn" class="btn btn-ghost btn-sm" type="button">Anahtarı Sil</button>
+          </div>
+          <p id="groq-test-result" class="test-result hidden"></p>
+        </div>
+
+        <!-- Ollama Sekmesi -->
+        <div class="tab-panel hidden" data-panel="ollama">
+          <p>
+            <strong>Ollama</strong> tamamen kendi bilgisayarında, ücretsiz ve gizli çalışır.
+            Daha kaliteli analiz için <code>qwen2.5:7b</code> modelini öneriyoruz.
+          </p>
+          <div class="cmd-list" id="recommended-models-list"></div>
+          <div class="cmd-box" style="margin-top: 10px;">
+            <code>ollama serve</code>
+            <button class="btn btn-sm btn-ghost copy-cmd-btn" data-copy="ollama serve" type="button">Kopyala</button>
+          </div>
+        </div>
+
+        <p class="modal-note">
+          Güvenlik: Girdiğin API anahtarları yalnızca kendi bilgisayarındaki <code>data/settings.json</code> dosyasında saklanır ve tarayıcıya geri gönderilirken maskelenir.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Machine · Mission Control</title>
+  <link rel="stylesheet" href="/static/mission_control.css" />
+</head>
+<body>
+  <div class="mc-shell">
+    <!-- Üst Başlık Çubuğu -->
+    <header class="mc-header">
+      <div class="mc-header-left">
+        <div class="mc-eyebrow">
+          <span>LIVE MACHINE · MISSION CONTROL</span>
+          <span id="sse-badge" class="sse-pill offline"><span class="sse-dot"></span><span id="sse-text">SSE Bağlanıyor</span></span>
+        </div>
+        <h1 id="mc-title" class="mc-title">Araştırma Bekleniyor</h1>
+        <p id="mc-subtitle" class="mc-subtitle">
+          Ajan Arayüzü sekmesinden bir araştırma başlattığında bu ekran otomatik olarak canlı takip eder.
+        </p>
+      </div>
+
+      <div class="mc-header-right">
+        <div class="mc-status-row">
+          <span id="mc-status-pill" class="mc-status-pill idle">IDLE</span>
+          <span id="mc-clock" class="mc-clock">00:00</span>
+        </div>
+
+        <div class="mc-controls-row">
+          <select id="run-selector" class="mc-select" aria-label="Çalışma seçici">
+            <option value="__live__">● Canlı takip — En yeni çalışma</option>
+          </select>
+
+          <button id="replay-btn" class="mc-btn mc-btn-primary" type="button" title="Seçili çalışmayı tekrar oynat">
+            ▶ Replay
+          </button>
+
+          <select id="replay-speed" class="mc-select mc-select-sm" aria-label="Replay hızı">
+            <option value="1">1x</option>
+            <option value="2" selected>2x</option>
+            <option value="4">4x</option>
+          </select>
+
+          <a href="/" class="mc-btn mc-btn-ghost">← Ajan Arayüzü</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- 7 Aşamalı Üst Boru Hattı (Pipeline Stage Bar) -->
+    <nav class="mc-pipeline" id="mc-pipeline" aria-label="Çalışma aşamaları">
+      <div class="stage" data-stage="REQUEST"><span>İstek</span></div>
+      <div class="stage" data-stage="PLANNING"><span>Planlama</span></div>
+      <div class="stage" data-stage="SEARCHING"><span>Web Arama</span></div>
+      <div class="stage" data-stage="READING"><span>Sayfa Okuma</span></div>
+      <div class="stage" data-stage="SYNTHESIZING"><span>Sentez</span></div>
+      <div class="stage" data-stage="SAVING"><span>Kayıt</span></div>
+      <div class="stage" data-stage="COMPLETED"><span>Teslim</span></div>
+    </nav>
+
+    <!-- Ana 2 Sütunlu Gözlemevi Alanı -->
+    <main class="mc-grid">
+      <!-- SOL: ARCHITECTURE -->
+      <section class="mc-panel mc-arch-panel">
+        <div class="panel-head">
+          <span class="panel-kicker">ARCHITECTURE</span>
+          <span id="arch-edge-pill" class="edge-pill">Beklemede</span>
+          <span id="arch-host-info" class="panel-meta">Sistem yükleniyor...</span>
+        </div>
+
+        <!-- Canlı Fabrika Aktivite / Güç Çubuğu -->
+        <div id="factory-bar" class="factory-bar">
+          <div class="factory-bar-top">
+            <span id="factory-gear" class="gear-icon">⚙</span>
+            <span id="factory-status-text">BEKLEMEDE — Yeni araştırma başladığında makine otomatik çalışır</span>
+            <span id="factory-rpm" class="factory-rpm">0 Hz</span>
+          </div>
+          <div class="factory-track">
+            <div class="factory-sweep"></div>
+          </div>
+        </div>
+
+        <div class="arch-board" id="arch-board">
+          <svg id="arch-wires" class="arch-wires" aria-hidden="true">
+            <defs>
+              <filter id="mc-glow" x="-60%" y="-60%" width="220%" height="220%">
+                <feGaussianBlur stdDeviation="3.2" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+            <g id="arch-wires-paths"></g>
+            <g id="arch-wires-pulses"></g>
+          </svg>
+
+          <!-- 1. Kaynak Düğüm -->
+          <div class="arch-col arch-col-source">
+            <div class="arch-node source-node" id="node-source" data-node="source">
+              <div class="node-title">Web Arayüzü</div>
+              <div class="node-sub">message / follow-up</div>
+              <div class="node-dot-row">
+                <span class="tiny-dot" id="source-dot"></span>
+                <span id="source-channel">SSE · 127.0.0.1</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Çekirdek: AGENT LOOP + GUARDRAILS -->
+          <div class="arch-col arch-col-core">
+            <div class="arch-node loop-node" id="node-agent-loop" data-node="loop">
+              <div class="loop-eyebrow"><span id="loop-gear" class="gear-icon">⚙</span> AGENT LOOP</div>
+              <div class="loop-turn">turn <span id="loop-turn-count">0</span></div>
+              <div class="loop-model" id="loop-model-label">provider • model</div>
+              <div class="loop-mode-pill" id="loop-mode-pill">native</div>
+              <div class="node-progress-bar"><div class="node-progress-sweep"></div></div>
+            </div>
+
+            <div class="arch-node guardrail-node" id="node-guardrails" data-node="guardrails">
+              <div class="gr-title">◈ GUARDRAILS (code)</div>
+              <div class="gr-sub">SSRF · URL · Max Steps</div>
+              <div class="gr-count"><span id="gr-blocked-count">0</span> calls blocked</div>
+            </div>
+          </div>
+
+          <!-- 3. Araç / Modül Kartları -->
+          <div class="arch-col arch-col-tools">
+            <div class="tool-card" data-toolcard="web_search" title="Bu aracın Girdi/Çıktı kayıtlarını gör">
+              <div class="tc-top">
+                <span class="tc-name"><span class="gear-icon tc-gear">⚙</span> Web Search</span>
+                <span class="tc-calls"><span class="tc-count">0</span> calls</span>
+              </div>
+              <div class="tc-bottom">
+                <span class="tc-sub">DuckDuckGo · Gemini · News RSS</span>
+                <span class="tc-status">idle</span>
+              </div>
+              <div class="tc-progress-bar"><div class="tc-progress-sweep"></div></div>
+            </div>
+
+            <div class="tool-card" data-toolcard="search_wikipedia" title="Bu aracın Girdi/Çıktı kayıtlarını gör">
+              <div class="tc-top">
+                <span class="tc-name"><span class="gear-icon tc-gear">⚙</span> Wikipedia</span>
+                <span class="tc-calls"><span class="tc-count">0</span> calls</span>
+              </div>
+              <div class="tc-bottom">
+                <span class="tc-sub">Ansiklopedik kaynak (TR / EN)</span>
+                <span class="tc-status">idle</span>
+              </div>
+              <div class="tc-progress-bar"><div class="tc-progress-sweep"></div></div>
+            </div>
+
+            <div class="tool-card" data-toolcard="fetch_webpage" title="Bu aracın Girdi/Çıktı kayıtlarını gör">
+              <div class="tc-top">
+                <span class="tc-name"><span class="gear-icon tc-gear">⚙</span> Page Reader</span>
+                <span class="tc-calls"><span class="tc-count">0</span> calls</span>
+              </div>
+              <div class="tc-bottom">
+                <span class="tc-sub">SSRF-korumalı HTML okuyucu</span>
+                <span class="tc-status">idle</span>
+              </div>
+              <div class="tc-progress-bar"><div class="tc-progress-sweep"></div></div>
+            </div>
+
+            <div class="tool-card" data-toolcard="memory" title="Bu aracın Girdi/Çıktı kayıtlarını gör">
+              <div class="tc-top">
+                <span class="tc-name"><span class="gear-icon tc-gear">⚙</span> Past Memory</span>
+                <span class="tc-calls"><span class="tc-count">0</span> calls</span>
+              </div>
+              <div class="tc-bottom">
+                <span class="tc-sub">list / read past reports</span>
+                <span class="tc-status">idle</span>
+              </div>
+              <div class="tc-progress-bar"><div class="tc-progress-sweep"></div></div>
+            </div>
+
+            <div class="tool-card" data-toolcard="save_report" title="Bu aracın Girdi/Çıktı kayıtlarını gör">
+              <div class="tc-top">
+                <span class="tc-name"><span class="gear-icon tc-gear">⚙</span> Report Writer</span>
+                <span class="tc-calls"><span class="tc-count">0</span> calls</span>
+              </div>
+              <div class="tc-bottom">
+                <span class="tc-sub">SQLite + Markdown kaydı</span>
+                <span class="tc-status">idle</span>
+              </div>
+              <div class="tc-progress-bar"><div class="tc-progress-sweep"></div></div>
+            </div>
+
+            <div class="tool-card" data-toolcard="delivery" title="Doğrulanan kaynak teslimatı">
+              <div class="tc-top">
+                <span class="tc-name"><span class="gear-icon tc-gear">⚙</span> Delivery</span>
+                <span class="tc-calls"><span class="tc-count">0</span> kaynak</span>
+              </div>
+              <div class="tc-bottom">
+                <span class="tc-sub">Rapor akışı + kaynakça</span>
+                <span class="tc-status">idle</span>
+              </div>
+              <div class="tc-progress-bar"><div class="tc-progress-sweep"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="arch-live-line" class="arch-live-line">
+          ↺ Otonom döngü hazır. Web Arayüzü sekmesinden araştırma başlatıldığında tüm kutular canlı güncellenir.
+        </div>
+      </section>
+
+      <!-- SAĞ: RUN KPI + HATALAR VE AJANIN TEPKİSİ -->
+      <section class="mc-right-stack">
+        <div class="mc-panel">
+          <div class="panel-head">
+            <span class="panel-kicker">RUN</span>
+            <span id="run-meta-badge" class="panel-meta">IDLE</span>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-val" id="kpi-turns">0</div>
+              <div class="kpi-lbl">Model turns</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-val" id="kpi-tools">0</div>
+              <div class="kpi-lbl">Tool calls</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-val" id="kpi-active">0</div>
+              <div class="kpi-lbl">Active tasks</div>
+            </div>
+            <div class="kpi-card kpi-amber">
+              <div class="kpi-val" id="kpi-failed">0</div>
+              <div class="kpi-lbl" id="kpi-failed-sub">Failed calls</div>
+            </div>
+            <div class="kpi-card kpi-emerald">
+              <div class="kpi-val" id="kpi-recovered">0</div>
+              <div class="kpi-lbl">Recovered</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-val" id="kpi-guardrails">0</div>
+              <div class="kpi-lbl">Blocked by guardrails</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-val" id="kpi-latency">0 ms</div>
+              <div class="kpi-lbl">Avg LLM latency</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-val kpi-sm" id="kpi-cost">Ollama • $0.00</div>
+              <div class="kpi-lbl" id="kpi-sources">0 sources verified</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mc-panel mc-failures-panel">
+          <div class="panel-head">
+            <span class="panel-kicker">HATALAR VE AJANIN TEPKİSİ</span>
+            <span id="failures-count-badge" class="panel-meta">0 olay</span>
+          </div>
+          <div id="failures-list" class="failures-list">
+            <div class="no-failure-box">
+              Henüz hata veya guardrail engellemesi yok. Bir araç hata verdiğinde veya güvenlik duvarı devreye girdiğinde ajanın kendini nasıl kurtardığı burada görünür.
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Alt Teknik İnceleyici (Konsol / Tool I/O / FSM Geçişleri) -->
+    <section class="mc-panel mc-inspector">
+      <div class="insp-tabs-bar">
+        <div class="insp-tabs" role="tablist">
+          <button class="insp-tab active" data-itab="console" type="button">Canlı Log Konsolu</button>
+          <button class="insp-tab" data-itab="io" type="button">Araç Girdi / Çıktı (JSON)</button>
+          <button class="insp-tab" data-itab="fsm" type="button">Durum Geçişleri (FSM)</button>
+        </div>
+        <button id="copy-logs-btn" class="mc-btn mc-btn-ghost mc-btn-sm" type="button">Logları Kopyala</button>
+      </div>
+
+      <div class="insp-panel" data-ipanel="console">
+        <div id="mc-console" class="mc-console">
+          <div class="log-line"><span class="log-ts">[--:--:--]</span> <span class="log-tag tag-state">STATE</span> Mission Control hazır (IDLE).</div>
+        </div>
+      </div>
+
+      <div class="insp-panel hidden" data-ipanel="io">
+        <div id="mc-io-list" class="io-list">
+          <p class="empty-hint">Henüz çalıştırılmış araç yok.</p>
+        </div>
+      </div>
+
+      <div class="insp-panel hidden" data-ipanel="fsm">
+        <div class="table-wrap">
+          <table class="fsm-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Zaman</th>
+                <th>Önceki</th>
+                <th>Yeni</th>
+                <th>Neden</th>
+                <th>Geçen Süre</th>
+              </tr>
+            </thead>
+            <tbody id="mc-fsm-body">
+              <tr><td colspan="6" class="empty-hint" style="text-align:center;">Henüz durum geçişi yok.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="mc-toast" class="mc-toast hidden"></div>
+  <script src="/static/mission_control.js"></script>
+</body>
+</html>

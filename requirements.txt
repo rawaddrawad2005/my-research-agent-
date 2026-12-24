@@ -1,0 +1,6 @@
+# Python 3.14+ ile test edildi. Asagidaki paketler bu ortamda zaten yukludur.
+requests>=2.31.0
+lxml>=5.0.0
+starlette>=0.38.0
+uvicorn>=0.30.0
+pydantic>=2.0.0

@@ -24,6 +24,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from agent.config import AgentConfig, detect_research_mode
 from agent.core import WebResearchAgent
+from agent.hooks import HookRunner
 from agent.llm_providers import GeminiProvider, GroqProvider
 from agent.ollama_client import OllamaClient, parse_react_tool_call
 from agent.storage import ResearchStorage
@@ -1349,6 +1350,52 @@ class WebResearchAgentTests(unittest.TestCase):
         self.assertEqual(out["content"], "Başarılı gemini-3.5-flash-lite yedeği.")
         self.assertTrue(any("gemini-2.5-flash" in p for p in seen_paths))
         self.assertTrue(any("gemini-3.5-flash-lite" in p for p in seen_paths))
+
+    def test_pre_tool_use_and_stop_gate_hooks_exit_code_2(self) -> None:
+        runner = HookRunner()
+
+        # PreToolUse hard blocks (exit code 2)
+        h_loopback = runner.run_pre_tool_use("fetch_webpage", {"url": "http://127.0.0.1/admin"}, 1, "genel")
+        self.assertEqual(h_loopback.exit_code, 2)
+        self.assertTrue(h_loopback.blocked)
+
+        h_scheme = runner.run_pre_tool_use("fetch_webpage", {"url": "file:///etc/passwd"}, 1, "genel")
+        self.assertEqual(h_scheme.exit_code, 2)
+        self.assertTrue(h_scheme.blocked)
+
+        h_creative = runner.run_pre_tool_use("web_search", {"query": "test"}, 1, "hikaye")
+        self.assertEqual(h_creative.exit_code, 2)
+        self.assertTrue(h_creative.blocked)
+
+        h_empty_save = runner.run_pre_tool_use("save_report", {"content_markdown": "  "}, 1, "genel")
+        self.assertEqual(h_empty_save.exit_code, 2)
+        self.assertTrue(h_empty_save.blocked)
+
+        # PreToolUse allow (exit code 0)
+        h_ok = runner.run_pre_tool_use("web_search", {"query": "python fastapi"}, 1, "genel")
+        self.assertEqual(h_ok.exit_code, 0)
+        self.assertFalse(h_ok.blocked)
+
+        # Stop quality gate (exit code 2 on shallow answer, 0 on rich answer)
+        s_block = runner.run_stop_gate(
+            mode="genel",
+            answer="Kısa yetersiz yanıt.",
+            is_followup=False,
+            min_answer_chars=550,
+            auto_deepen=True,
+        )
+        self.assertEqual(s_block.exit_code, 2)
+        self.assertTrue(s_block.blocked)
+
+        s_pass = runner.run_stop_gate(
+            mode="genel",
+            answer="A" * 700,
+            is_followup=False,
+            min_answer_chars=550,
+            auto_deepen=True,
+        )
+        self.assertEqual(s_pass.exit_code, 0)
+        self.assertFalse(s_pass.blocked)
 
 
 if __name__ == "__main__":

@@ -3,6 +3,9 @@
 data/
 reports/
 
+# Yerel sunum ve gecici dosyalar
+*.pptx
+
 # Python / IDE / Sistem dosyalari
 __pycache__/
 *.py[cod]

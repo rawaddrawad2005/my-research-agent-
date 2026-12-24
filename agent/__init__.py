@@ -11,6 +11,7 @@ from .config import (
     mask_api_key,
 )
 from .core import WebResearchAgent
+from .hooks import HookResult, HookRunner
 from .llm_providers import (
     GeminiProvider,
     GroqProvider,
@@ -36,6 +37,8 @@ __all__ = [
     "detect_research_mode",
     "mask_api_key",
     "WebResearchAgent",
+    "HookRunner",
+    "HookResult",
     "OllamaClient",
     "OllamaProvider",
     "GeminiProvider",

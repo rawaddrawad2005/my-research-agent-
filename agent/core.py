@@ -17,6 +17,7 @@ from .config import (
     build_system_prompt,
     detect_research_mode,
 )
+from .hooks import HookRunner
 from .llm_providers import (
     GeminiProvider,
     LLMError,
@@ -171,6 +172,7 @@ class WebResearchAgent:
         ollama_client: OllamaClient | None = None,
         tool_registry: ToolRegistry | None = None,
         provider_factory: ProviderFactory | None = None,
+        hook_runner: HookRunner | None = None,
     ) -> None:
         self.config = config
         self.storage = storage
@@ -185,6 +187,7 @@ class WebResearchAgent:
             gemini_search_fn=self._build_gemini_search_fn(),
         )
         self.provider_factory = provider_factory or create_provider
+        self.hooks = hook_runner or HookRunner()
 
     def _build_gemini_search_fn(self) -> Callable[[str, int], dict[str, Any]]:
         def _search(query: str, max_results: int) -> dict[str, Any]:
@@ -291,6 +294,8 @@ class WebResearchAgent:
         state_counts: dict[str, int] = {}
         tool_counts: dict[str, int] = {}
         guardrails_blocked = 0
+        hooks_executed = 0
+        hook_blocks = 0
         failures: list[dict[str, Any]] = []
 
         def _is_guardrail_error(tool_name: str, error_text: str) -> bool:
@@ -379,6 +384,8 @@ class WebResearchAgent:
                 "tool_success_count": sum(1 for s in steps_trace if s.get("ok")),
                 "tool_counts": dict(tool_counts),
                 "guardrails_blocked": guardrails_blocked,
+                "hooks_executed": hooks_executed,
+                "hook_blocks": hook_blocks,
                 "failures": [dict(f) for f in failures],
                 "failed_calls": len(failures),
                 "recovered_calls": sum(1 for f in failures if f.get("status") == "RECOVERED"),
@@ -445,10 +452,57 @@ class WebResearchAgent:
             return added
 
         def _execute_and_record_tool(step: int, tool_name: str, tool_args: dict[str, Any]) -> dict[str, Any]:
+            nonlocal hooks_executed, hook_blocks
             _recover_open_failures(f"Ajan tepkisi: {tool_name} aracını çağırdı")
             tool_counts[tool_name] = tool_counts.get(tool_name, 0) + 1
             _transition(_tool_to_state(tool_name), f"{tool_name} çalıştırılıyor", step=step)
             _emit({"type": "tool_call", "step": step, "tool": tool_name, "args": tool_args, "call_count": tool_counts[tool_name]})
+
+            # Hard PreToolUse Hook (subprocess exit code 2 blocks execution)
+            pre_hook = self.hooks.run_pre_tool_use(tool_name, tool_args, step=step, mode=active_mode)
+            hooks_executed += 1
+            if pre_hook.blocked:
+                hook_blocks += 1
+                result: dict[str, Any] = {
+                    "error": pre_hook.reason,
+                    "blocked_by": "pre_tool_use",
+                    "exit_code": pre_hook.exit_code,
+                }
+                summary = f"Hata (PreToolUse exit {pre_hook.exit_code}): {pre_hook.reason}"
+                raw_output = _truncate_raw_output(result)
+                steps_trace.append(
+                    {
+                        "step": step,
+                        "tool": tool_name,
+                        "args": tool_args,
+                        "ok": False,
+                        "summary": summary,
+                        "duration_ms": pre_hook.duration_ms,
+                        "sources_added": [],
+                        "raw_output": raw_output,
+                    }
+                )
+                _emit(
+                    {
+                        "type": "tool_result",
+                        "step": step,
+                        "tool": tool_name,
+                        "args": tool_args,
+                        "ok": False,
+                        "summary": summary,
+                        "duration_ms": pre_hook.duration_ms,
+                        "sources_added": [],
+                        "raw_output": raw_output,
+                    }
+                )
+                _record_failure(
+                    step=step,
+                    tool_name=tool_name,
+                    error_text=pre_hook.reason,
+                    guardrail=True,
+                )
+                return result
+
             t0 = time.perf_counter()
             result = self.tools.execute(tool_name, tool_args, save_callback=_handle_save)
             duration_ms = int((time.perf_counter() - t0) * 1000)
@@ -760,14 +814,29 @@ class WebResearchAgent:
         elif not final_answer:
             final_answer = "Model boş bir yanıt döndürdü. Lütfen farklı bir model veya daha net bir soru deneyin."
 
-        # Otomatik Derinlestirme (Self-Refine): kisa/yuzeysel yanitlari tek geciste zenginlestir
+        # Stop Quality-Gate Hook (subprocess exit code 2 triggers deepening pass)
+        stop_should_deepen = False
         if (
             self.config.auto_deepen
             and not is_followup
             and saved_report is None
             and not (cancel_event and cancel_event.is_set())
-            and 0 < len(final_answer.strip()) < self.config.min_answer_chars
+            and len(final_answer.strip()) > 0
         ):
+            stop_hook = self.hooks.run_stop_gate(
+                mode=active_mode,
+                answer=final_answer,
+                is_followup=is_followup,
+                min_answer_chars=self.config.min_answer_chars,
+                auto_deepen=self.config.auto_deepen,
+            )
+            hooks_executed += 1
+            stop_should_deepen = stop_hook.blocked
+            if stop_hook.blocked:
+                hook_blocks += 1
+
+        # Otomatik Derinlestirme (Self-Refine): Stop hook exit code 2 dondurdugunde calisir
+        if stop_should_deepen:
             _transition(STATE_SYNTHESIZING, "Yanıt kısa kaldı; otomatik derinleştirme çalıştırılıyor")
             _emit(
                 {
